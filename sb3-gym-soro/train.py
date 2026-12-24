@@ -1,8 +1,6 @@
-"""Train script using sb3-gym-template, without using Domain Randomization
+"""Train script using sb3-gym-template
 
   Examples:
-    
-    [Training] python train.py --env trunkcube-v0 --algo ppo --now 1 --seed 0 -t 2000000 --run_path ./runs/no-DR --wandb_mode disabled
 
 """
 from pprint import pprint
@@ -29,12 +27,25 @@ from policy.policy import Policy
 
 from sofagym import *
 
+TRUNKCUBE_LIKE_ENVS = {"trunkcube-v0", "trunkcubeobstacle-v0"}
+
+
 def main():
 
     assert args.env is not None
     assert not(args.resume ^ (args.resume_path is not None and args.resume_wandb is not None))
     if args.test_env is None:
         args.test_env = args.env
+    if args.reduced_sensing and (args.env not in TRUNKCUBE_LIKE_ENVS or args.test_env not in TRUNKCUBE_LIKE_ENVS):
+        raise ValueError(
+            f"Reduced sensing setting implemented only for {sorted(TRUNKCUBE_LIKE_ENVS)}. "
+            f"Got env={args.env}, test_env={args.test_env}"
+        )
+    if args.noisy_setting and (args.env not in TRUNKCUBE_LIKE_ENVS or args.test_env not in TRUNKCUBE_LIKE_ENVS):
+        raise ValueError(
+            f"Noisy setting implemented only for {sorted(TRUNKCUBE_LIKE_ENVS)}. "
+            f"Got env={args.env}, test_env={args.test_env}"
+        )
     
     torch.set_num_threads(args.now)   
 
@@ -71,8 +82,11 @@ def main():
         wandb.config.path = run_path
         wandb.config.hostname = socket.gethostname()
 
-    env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv) #, vec_env_cls=RandomSubprocVecEnv
-    
+    if args.env in TRUNKCUBE_LIKE_ENVS:
+        env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv, env_kwargs={'reduced_sensing': args.reduced_sensing, 'noisy_setting': args.noisy_setting})
+    else:
+        env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv)
+
     size_layer=[]
     for _ in range(args.n_layers):
         size_layer.append(args.n_neurons)
@@ -137,7 +151,12 @@ def main():
     """Evaluation on test domain"""
     print('\n\n--- TEST DOMAIN EVALUATION ---')
     #now = 1 when render
-    test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv) # , vec_env_cls=RandomSubprocVecEnv
+    if args.test_env in TRUNKCUBE_LIKE_ENVS:
+        test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv, env_kwargs={'reduced_sensing': args.reduced_sensing, 'noisy_setting': args.noisy_setting})
+    else:
+        test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv)
+
+    
     policy = Policy(algo=args.algo,
                     env=test_env,
                     device=args.device,
@@ -186,7 +205,8 @@ def parse_args():
     parser.add_argument('--run_path', default=None, type=str, help='Path for saving run results')
     parser.add_argument('--save_freq', default=None, type=str, help='timesteps frequency for savining ckpt')
     parser.add_argument('--keep_prev_ckpt', default=False, action='store_true', help='Keep all the ckpt saving files')
-
+    parser.add_argument('--reduced_sensing', default=False, action='store_true', help='Reduced sensing setting (implemented only for trunkcube env)')
+    parser.add_argument('--noisy_setting', default=False, action='store_true', help='Obs and actions are noised')
     return parser.parse_args()
 
 args = parse_args()

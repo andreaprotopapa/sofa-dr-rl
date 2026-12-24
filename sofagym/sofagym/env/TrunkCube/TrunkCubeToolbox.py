@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
 """Toolbox: compute reward, create scene, ...
-Developed as an extension of the original work https://github.com/SofaDefrost/SofaGym,
-by adding Domain Randomization techinques.
 """
 
-__authors__ = "Andrea Protopapa, Gabriele Tiboni"
-__contact__ = "andrea.protopapa@polito.it, gabriele.tiboni@polito.it"
+__authors__ = "emenager"
+__contact__ = "etienne.menager@ens-rennes.fr"
 __version__ = "1.0.0"
-__copyright__ = "(c) 2023, Politecnico di Torino, Italy"
-__date__ = "Oct 28 2023"
+__copyright__ = "(c) 2020, Inria"
+__date__ = "Oct 7 2020"
+
 import numpy as np
 
 import Sofa
@@ -16,6 +15,7 @@ import Sofa.Core
 import Sofa.Simulation
 import SofaRuntime
 from splib.animation.animate import Animation
+import pdb
 
 SofaRuntime.importPlugin("SofaComponentAll")
 
@@ -256,6 +256,12 @@ def _getGoalPos(rootNode):
     """
     return rootNode.Goal.GoalMO.position[0]
 
+def reduce_points_trunk(points, selected_indices):
+    points_array = np.array(points).reshape(-1, 3) # Reshape the array to represent 3D points
+    selected_points = points_array[selected_indices] # Extract the selected points
+    result_array = selected_points.flatten()
+    return result_array.tolist()
+
 
 def getState(rootNode):
     """Compute the state of the environment/agent.
@@ -286,6 +292,9 @@ def getState(rootNode):
         point = [round(float(k), cs)/4 for k in point]
         points += point
 
+    if rootNode.trunk.reduced_sensing:
+        points = reduce_points_trunk(points, rootNode.trunk.reduced_sensing_points) # 4 x 3 DOFs = 12 DOFs
+    
     goalPos = _getGoalPos(rootNode).tolist() # 3 DOFs
 
     #print(f"toolbox goalPos from getState: {goalPos}")
@@ -363,6 +372,73 @@ def displace(cable, displacement):
 
     """
     cable.cable.value = [cable.cable.value[0] + displacement]
+
+
+def _get_trunk_cables(root):
+    if not hasattr(root, "trunk") or not hasattr(root.trunk, "cables"):
+        raise ValueError("Physical initial-state perturbation requires root.trunk.cables.")
+    cables = root.trunk.cables
+    if len(cables) != 8:
+        raise ValueError(f"Expected 8 TrunkCube cables for physical perturbation, got {len(cables)}.")
+    return cables
+
+
+def apply_initial_cable_offsets(root, offsets):
+    """Set fixed cable reference offsets on the live SOFA CableConstraint objects.
+
+    This changes the same physical actuator variable used by normal actions
+    (`cable.cable.value`) and does not move arbitrary FEM nodes.
+    """
+    cables = _get_trunk_cables(root)
+    offsets = np.asarray(offsets, dtype=float)
+    if offsets.shape != (len(cables),):
+        raise ValueError(f"initial_cable_offsets must have shape ({len(cables)},), got {offsets.shape}.")
+    if np.any(~np.isfinite(offsets)):
+        raise ValueError("initial_cable_offsets contains non-finite values.")
+
+    for cable, offset in zip(cables, offsets):
+        if not hasattr(cable, "cable") or not hasattr(cable.cable, "value"):
+            raise ValueError("Each TrunkCube cable must expose cable.cable.value.")
+        cable.cable.value = [float(offset)]
+
+
+def settle_initial_state(root, config, n_steps):
+    n_steps = int(n_steps)
+    if n_steps < 0:
+        raise ValueError(f"initial_cable_settle_steps must be >= 0, got {n_steps}.")
+    if "dt" not in config:
+        raise ValueError("Cannot settle initial state because config is missing dt.")
+
+    for _ in range(n_steps):
+        Sofa.Simulation.animate(root, config["dt"])
+
+    if hasattr(root, "GoalSetter"):
+        root.GoalSetter.update()
+    if hasattr(root, "Reward"):
+        root.Reward.update()
+
+
+def get_marker_displacement_metrics(nominal_obs, perturbed_obs, reduced_sensing=False):
+    nominal_obs = np.asarray(nominal_obs, dtype=float)
+    perturbed_obs = np.asarray(perturbed_obs, dtype=float)
+    if nominal_obs.shape != perturbed_obs.shape:
+        raise ValueError(
+            f"Initial observation shapes must match, got {nominal_obs.shape} and {perturbed_obs.shape}."
+        )
+
+    marker_dim = 12 if reduced_sensing else 63
+    if nominal_obs.shape[0] < marker_dim:
+        raise ValueError(
+            f"Observation dimension {nominal_obs.shape[0]} is smaller than marker dimension {marker_dim}."
+        )
+
+    delta_markers = (perturbed_obs[:marker_dim] - nominal_obs[:marker_dim]).reshape(-1, 3)
+    marker_displacements_mm = np.linalg.norm(delta_markers, axis=1)
+    return {
+        "mean_marker_displacement_mm": float(np.mean(marker_displacements_mm)),
+        "rms_marker_displacement_mm": float(np.sqrt(np.mean(marker_displacements_mm ** 2))),
+        "max_marker_displacement_mm": float(np.max(marker_displacements_mm)),
+    }
 
 
 def startCmd_TrunkCube(rootNode, cable, displacement, duration):

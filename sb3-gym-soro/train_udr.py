@@ -1,8 +1,6 @@
-"""Uniform Domain Distribution (UDR) on Random_envs: 
+"""Train script using sb3-gym-template
 
-  Example: 
-
-    [Training] python train_udr.py --env trunkcube-v0 --algo ppo --seed 0 --now 1 -t 2000000 --run_path ./runs/UDR --wandb_mode disabled
+  Examples:
 
 """
 from pprint import pprint
@@ -35,8 +33,8 @@ def main():
     assert not(args.resume ^ (args.resume_path is not None and args.resume_wandb is not None))
     if args.test_env is None:
         args.test_env = args.env
-    if args.unmodeled and args.env != "trunkcube-v0":
-        raise ValueError(f"Unmodeled setting implemented only for trunkcube-v0")
+    if (args.unmodeled or args.reduced_sensing) and args.env != "trunkcube-v0":
+        raise ValueError(f"Unmodeled setting and Reduced sensing setting implemented only for trunkcube-v0")
 
     torch.set_num_threads(args.now)    
 
@@ -75,7 +73,10 @@ def main():
         wandb.config.path = run_path
         wandb.config.hostname = socket.gethostname()
 
-    env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv, env_kwargs={'unmodeled': args.unmodeled}) #, vec_env_cls=SubprocVecEnv
+    if args.env == "trunkcube-v0":
+        env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv, env_kwargs={'unmodeled': args.unmodeled, 'reduced_sensing': args.reduced_sensing, 'noisy_setting': args.noisy_setting})
+    else:
+        env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv, env_kwargs={'unmodeled': args.unmodeled})
 
     unmodeled_str=""
 
@@ -85,6 +86,8 @@ def main():
         wandb.config.unmodeled_param = unmodeled_str
         print("Unmodeled params:")
         print("\t"+unmodeled_str)
+    if args.reduced_sensing:
+        print("Reduced sensing setting")
     
     # >>>>>>>>>> UDR 
     min_space, max_space = env.get_task_search_bounds()
@@ -102,7 +105,7 @@ def main():
 
     env.set_dr_distribution(dr_type='uniform', distr=distributions_bounds)
     env.set_dr_training(True)
-    dynamics_names = env.get_attr('dynamics_indexes')[0]
+    dynamics_names = env.get_attr('dyn_ind_to_name')[0]
 
     wandb.config.update({"train_dynamics_names": dynamics_names}, allow_val_change=True) 
     wandb.config.update({"train_space_bounds": [ [i, j] for i,j  in zip(min_space, max_space) ]}, allow_val_change=True) 
@@ -168,7 +171,11 @@ def main():
     """Evaluation on test domain"""
     print('\n\n--- TEST DOMAIN EVALUATION ---')
     #now = 1 when render
-    test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv) # , vec_env_cls=SubprocVecEnv
+    if args.env == "trunkcube-v0":
+        test_env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv, env_kwargs={'reduced_sensing': args.reduced_sensing})
+    else:
+        test_env = make_vec_env(args.env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv)
+
     wandb.config.test_dynamics = test_env.get_task()
     policy = Policy(algo=args.algo,
                     env=test_env,
@@ -233,8 +240,9 @@ def parse_args():
     parser.add_argument('--resume_wandb', default=None, type=str, help='Run ID of wandb previous run (e.g., \'wandb/run-date_time-ID\')')
     parser.add_argument('--run_path', default=None, type=str, help='Path for saving run results')
 
-    parser.add_argument('--unmodeled', default=False, action='store_true', help='Unmodeled setting (implemented only for trunkcube env)')
-
+    parser.add_argument('--unmodeled', default=None, type=str, help='Unmodeled setting (implemented only for trunkcube env): <PARAMETER>-<VALUE>, e.g. YM-3600 or PR-0.449')
+    parser.add_argument('--reduced_sensing', default=False, action='store_true', help='Reduced sensing setting (implemented only for trunkcube env)')
+    parser.add_argument('--noisy_setting', default=False, action='store_true', help='Obs and actions are noised')
 
     return parser.parse_args()
 

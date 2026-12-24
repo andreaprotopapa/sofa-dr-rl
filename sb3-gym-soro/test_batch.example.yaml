@@ -1,0 +1,18 @@
+# Batch evaluation: shared settings + one entry per trained policy (run folder).
+# Run: python test_batch.py --config test_batch.example.yaml
+# Each entry runs test.py with `defaults` merged with the entry's keys (entry keys win).
+
+defaults:
+  test_env: trunkcubeobstacle-v0
+  test_episodes: 1
+  seed: 0
+  algo: ppo
+  offline: true
+  test_render: false
+  device: cpu
+
+runs:
+  - name: seed0
+    load_path: ./runs/trunkpushobstacle/runs/trunkcubeobstacle-v0/<run_folder_seed0>/
+  - name: seed1
+    load_path: ./runs/trunkpushobstacle/runs/trunkcubeobstacle-v0/<run_folder_seed1>/

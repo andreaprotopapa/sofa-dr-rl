@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Specific environment for the trunk, aiming to reach a target goal position. 
-Developed as an extension of the original work https://github.com/SofaDefrost/SofaGym,
-by adding Domain Randomization techinques.
+"""Specific environment for the trunk (simplified).
 """
 
-__authors__ = "Andrea Protopapa, Gabriele Tiboni"
-__contact__ = "andrea.protopapa@polito.it, gabriele.tiboni@polito.it"
+__authors__ = "emenager"
+__contact__ = "etienne.menager@ens-rennes.fr"
 __version__ = "1.0.0"
-__copyright__ = "(c) 2023, Politecnico di Torino, Italy"
-__date__ = "Oct 28 2023"
+__copyright__ = "(c) 2020, Inria"
+__date__ = "Oct 7 2020"
 
 from sofagym.env.common.AbstractEnv import AbstractEnv
 from sofagym.env.common.rpc_server import start_scene
@@ -77,9 +75,9 @@ class TrunkEnv(AbstractEnv):
         self.mean_task = np.zeros(self.task_dim)
         self.stdev_task = np.zeros(self.task_dim)
 
-        self.dynamics_indexes = {}
+        self.dyn_ind_to_name = {}
         for i in range(self.task_dim):
-            self.dynamics_indexes[i] = config["dynamic_params"][i]
+            self.dyn_ind_to_name[i] = config["dynamic_params"][i]
 
         super().__init__(config)
         nb_actions = 16
@@ -105,7 +103,7 @@ class TrunkEnv(AbstractEnv):
         """
         search_bounds = {}
         for i in range(self.task_dim):
-            search_bounds[i] = (self.config[self.dynamics_indexes[i]+"_min_search"], self.config[self.dynamics_indexes[i]+"_max_search"])
+            search_bounds[i] = (self.config[self.dyn_ind_to_name[i]+"_min_search"], self.config[self.dyn_ind_to_name[i]+"_max_search"])
         return search_bounds[index]
     
     def get_search_bounds_all(self):
@@ -114,8 +112,8 @@ class TrunkEnv(AbstractEnv):
         min_search = []
         max_search = []
         for i in range(self.task_dim):
-            min_search.append(self.config[self.dynamics_indexes[i]+"_min_search"])
-            max_search.append(self.config[self.dynamics_indexes[i]+"_max_search"])
+            min_search.append(self.config[self.dyn_ind_to_name[i]+"_min_search"])
+            max_search.append(self.config[self.dyn_ind_to_name[i]+"_max_search"])
         return min_search, max_search
 
     def get_task_lower_bound(self, index):
@@ -125,7 +123,7 @@ class TrunkEnv(AbstractEnv):
 
         lowest_value = {}
         for i in range(self.task_dim):
-            lowest_value[i] = self.config[self.dynamics_indexes[i]+"_lowest"]
+            lowest_value[i] = self.config[self.dyn_ind_to_name[i]+"_lowest"]
         return lowest_value[index]
 
     def get_task_upper_bound(self, index):
@@ -135,7 +133,7 @@ class TrunkEnv(AbstractEnv):
 
         highest_value = {}
         for i in range(self.task_dim):
-            highest_value[i] = self.config[self.dynamics_indexes[i]+"_highest"]
+            highest_value[i] = self.config[self.dyn_ind_to_name[i]+"_highest"]
         return highest_value[index]
 
     def get_task(self):

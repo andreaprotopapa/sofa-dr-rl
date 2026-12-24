@@ -14,6 +14,23 @@ import SofaRuntime
 import importlib
 
 
+def _apply_initial_state_perturbation(root, config, scene):
+    if "initial_cable_offsets" not in config and "initial_cable_settle_steps" not in config:
+        return
+    if "initial_cable_offsets" not in config:
+        raise ValueError("initial_cable_settle_steps was provided without initial_cable_offsets.")
+
+    toolbox = importlib.import_module("sofagym.env."+scene+"." + scene + "Toolbox")
+    if not hasattr(toolbox, "apply_initial_cable_offsets"):
+        raise ValueError(f"Scene {scene} does not support physical initial cable offsets.")
+    if not hasattr(toolbox, "settle_initial_state"):
+        raise ValueError(f"Scene {scene} does not support initial-state settling.")
+
+    toolbox.apply_initial_cable_offsets(root, config["initial_cable_offsets"])
+    settle_steps = int(config.get("initial_cable_settle_steps", 0))
+    toolbox.settle_initial_state(root, config, settle_steps)
+
+
 def init_simulation(config, _startCmd=None, mode="simu_and_visu"):
     """Function to create scene and initialize all variables.
 
@@ -47,6 +64,7 @@ def init_simulation(config, _startCmd=None, mode="simu_and_visu"):
     SofaRuntime.importPlugin("SofaComponentAll")
     create_scene(root,  config, mode = mode)
     Sofa.Simulation.init(root)
+    _apply_initial_state_perturbation(root, config, scene)
 
     # Realise action from history
     if config['start_from_history'] is not None and _startCmd is not None:

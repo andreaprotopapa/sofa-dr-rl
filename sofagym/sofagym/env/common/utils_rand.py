@@ -1,12 +1,3 @@
-"""utils for Domain Randomization techinques
-"""
-
-__authors__ = "Andrea Protopapa, Gabriele Tiboni"
-__contact__ = "andrea.protopapa@polito.it, gabriele.tiboni@polito.it"
-__version__ = "1.0.0"
-__copyright__ = "(c) 2023, Politecnico di Torino, Italy"
-__date__ = "Oct 28 2023"
-
 import numpy as np
 import random
 import pdb

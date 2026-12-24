@@ -10,6 +10,9 @@ import pathlib
 import datetime
 import time
 
+import random
+from filtering import * 
+
 from .callbacks import WandbRecorderCallback, CheckpointLastCallback
 from stable_baselines3.common.callbacks import EvalCallback, StopTrainingOnRewardThreshold, CallbackList
 from stable_baselines3.common.evaluation import evaluate_policy
@@ -47,6 +50,74 @@ class Policy:
 			self.model = self.load_model(algo, load_from_pathname)
 
 		return
+
+	def _set_venv_config(self, updates, indices=0):
+		"""Update the underlying SofaGym env config (supports gym.Env or VecEnv wrappers)."""
+		venv = self.model.get_env()
+
+		if hasattr(venv, "get_attr") and hasattr(venv, "set_attr"):
+			cfgs = venv.get_attr("config")
+			if not cfgs:
+				raise ValueError("Could not read `config` from the environment (get_attr('config') returned empty)")
+			# Most use-cases for rendering/video are with num_envs == 1.
+			for i in range(len(cfgs)):
+				if indices is None or i == indices:
+					cfg = cfgs[i]
+					if not isinstance(cfg, dict):
+						raise ValueError(f"Expected env.config to be a dict, got {type(cfg)}")
+					cfg.update(updates)
+					venv.set_attr("config", cfg, i)
+			return
+
+		if hasattr(venv, "config"):
+			if not isinstance(venv.config, dict):
+				raise ValueError(f"Expected env.config to be a dict, got {type(venv.config)}")
+			venv.config.update(updates)
+			return
+
+		raise ValueError("Unable to update env config: neither `get_attr/set_attr` nor `config` found on the env")
+
+	def _setup_video_dir(self, video_dir):
+		"""Redirect SofaGym video/image outputs to `video_dir`."""
+		if video_dir is None:
+			raise ValueError("video_dir is required when save_video=True")
+
+		video_dir = str(video_dir)
+		video_path = os.path.join(video_dir, "video")
+		image_path = os.path.join(video_dir, "img")
+		data_path = os.path.join(video_dir, "data")
+
+		os.makedirs(video_path, exist_ok=True)
+		os.makedirs(image_path, exist_ok=True)
+		os.makedirs(data_path, exist_ok=True)
+
+		self._set_venv_config({
+			"save_path": video_dir,
+			"save_path_video": video_path,
+			"save_path_image": image_path,
+			"save_path_results": data_path,
+		})
+
+	def _toggle_venv_save_video(self, enabled: bool):
+		"""Enable/disable SofaGym internal mp4 writing for the underlying env(s)."""
+		self._set_venv_config({"save_video": bool(enabled)})
+
+	def _render_venv(self, venv, mode: str = "rgb_array"):
+		"""
+		Render the underlying SofaGym env(s) without relying on VecEnv.render returning RGB arrays.
+
+		SofaGym's AbstractEnv.render() writes video via its own viewer (imageio) and typically returns None.
+		"""
+		# DummyVecEnv keeps env instances in-process and forwards render directly to env.render.
+		if hasattr(venv, "envs"):
+			return venv.render(mode=mode)
+
+		# For Subproc-based VecEnv wrappers, call render on each env through env_method.
+		if hasattr(venv, "env_method"):
+			venv.env_method("render", mode=mode)
+			return
+
+		raise ValueError(f"Unable to render: env has neither `envs` nor `env_method` (got type={type(venv)})")
 	
 	def create_model(self, algo, lr, batch_size, size_layer):
 		if algo == 'ppo':
@@ -146,11 +217,87 @@ class Policy:
 		else:
 			return self.eval(n_eval_episodes)
 
-	def eval(self, n_eval_episodes=50, render=False):
-		mean_reward, std_reward = evaluate_policy(self.model, self.model.get_env(), n_eval_episodes=n_eval_episodes, render=render)
-		return mean_reward, std_reward
+	def eval(self, n_eval_episodes=50, render=False, save_video=False, save_video_episodes=1, video_dir=None):
+		if not save_video:
+			mean_reward, std_reward = evaluate_policy(
+				self.model,
+				self.model.get_env(),
+				n_eval_episodes=n_eval_episodes,
+				render=render,
+			)
+			return mean_reward, std_reward
+
+		render_user_requested = bool(render)
+		if save_video and not render_user_requested:
+			print("[WARN] save_video=True requires rendering; video will be rendered only for the recorded episodes.")
+
+		venv = self.model.get_env()
+		num_envs = getattr(venv, "num_envs", None)
+		if num_envs is not None and num_envs != 1:
+			raise ValueError(f"save_video currently supports only num_envs==1. Got num_envs={num_envs}")
+
+		self._setup_video_dir(video_dir)
+
+		rewards = []
+		for ep in range(n_eval_episodes):
+			record_this_ep = ep < int(save_video_episodes)
+			render_this_ep = render_user_requested or record_this_ep
+			self._toggle_venv_save_video(record_this_ep)
+
+			obs = venv.reset()
+			done = False
+			episode_reward = 0.0
+
+			while not done:
+				action, _states = self.predict(obs, deterministic=True)
+				obs, reward, done, info = venv.step(action)
+
+				# reward is typically a shape (1,) array in VecEnv with one env
+				if isinstance(reward, (list, tuple, np.ndarray)):
+					episode_reward += float(np.asarray(reward).reshape(-1)[0])
+				else:
+					episode_reward += float(reward)
+
+				if render_this_ep:
+					self._render_venv(venv, mode="rgb_array")
+
+			rewards.append(episode_reward)
+
+		return float(np.mean(rewards)), float(np.std(rewards))
 	
-	def test(self, n_test_episodes=5, render=False, save_dataset=False, save_results=None, random_dynamics=False, seed=None):
+	def test(
+		self,
+		n_test_episodes=5,
+		render=False,
+		save_video=False,
+		save_video_episodes=1,
+		video_dir=None,
+		save_dataset=False,
+		save_results=None,
+		random_dynamics=False,
+		seed=None,
+		dropout_prob_1=0.0,
+		dropout_prob_2=0.0,
+		dropout_prob_3=0.0,
+		dropout_prob_4=0.0,
+		filtering_data=False,
+		repeat_action=False,
+		noisy_data=True,
+	):
+		render_user_requested = bool(render)
+		if save_video and not render_user_requested:
+			print("[WARN] save_video=True requires rendering; video will be rendered only for the recorded episodes.")
+
+		venv = self.model.get_env()
+		num_envs = getattr(venv, "num_envs", None)
+		if save_video and num_envs is not None and num_envs != 1:
+			raise ValueError(f"save_video currently supports only num_envs==1. Got num_envs={num_envs}")
+
+		if save_video:
+			self._setup_video_dir(video_dir)
+			# Start with video disabled; we will enable it per recorded episode.
+			self._toggle_venv_save_video(False)
+
 		r, final_r = 0, 0
 		infos = []
 		distances = []
@@ -160,9 +307,10 @@ class Policy:
 			config_true.update({'test': True})
 			self.env.set_attr("config", config_true, 0)
 		else:
-			config_true = self.env.__getattr__("config")
-			config_true.update({'test': True})
-			self.env.__setattr__("config", config_true)
+			if hasattr(self.env, 'config'):
+				config_true = self.env.__getattr__("config")
+				config_true.update({'test': True})
+				self.env.__setattr__("config", config_true)
 		if save_dataset:
 				save_path_dataset = str(pathlib.Path(__file__).parent.absolute())+"/../Dataset"
 				env_name = self.env.__getattr__("config")["scene"]
@@ -179,23 +327,58 @@ class Policy:
 			f = open(save_results+"results.txt", "w")
 		for t in range(n_test_episodes):
 			print("Start >> ", "- Test", t)
+
+			record_this_ep = save_video and (t < int(save_video_episodes))
+			render_this_ep = render_user_requested or record_this_ep
+			if save_video:
+				self._toggle_venv_save_video(record_this_ep)
+
+			# Reset after toggling so SofaGym initialization picks the right save_video flag.
+			# (Otherwise save_path_video may become None in the non-recording episodes.)
+			obs = venv.reset()
 			if save_results is not None:
 				f.write("Start >>  Test "+str(t)+'\n')
-			
-			obs = self.model.get_env().reset()
-			if render:
-				self.model.get_env().render()
+
+			if render_this_ep:
+				self._render_venv(venv, mode="rgb_array")
 			rewards = []
 			times = []
 			done = False
 			id = 0
 			dataset['observations'].append(obs[0])
 
+			probs = [dropout_prob_1, dropout_prob_2, dropout_prob_3, dropout_prob_4]
+			ukfs = []
+			for i in range(4):
+				ukfs.append(init_ukf(dataset['observations'][-1][i*3:i*3+3]))
+			lost_last = False
 			while not done:
 				start_time = time.time()
 				action, _states = self.predict(obs, deterministic = True)
 				dataset['actions'].append(action[0])
+				if repeat_action and lost_last:
+					print(f"\tRepeated last action!")
+					action = dataset['actions'][-2] if len(dataset['actions'])>1 else dataset['actions'][-1]
+					action = np.array([action]) 
+					lost_last = False
 				obs, reward, done, info = self.model.get_env().step(action)
+
+				if noisy_data:
+					# Desired noise level in mm
+					noise_std = 5.0  # Adjust for 5 mm error
+					# Apply Gaussian noise to the first 12 elements (x, y, z positions)
+					obs[:, :12] += np.random.normal(0, noise_std, size=(1, 12))
+
+				for i in range(4):
+					if random.random() < probs[i]: # dropout last obs of section i
+						print(f"\tLost section {i}!")
+						obs[0][i*3:i*3+3] = dataset['observations'][-1][i*3:i*3+3]
+						lost_last = True
+					if filtering_data:
+						ukfs[i].predict() # filtering data of section i
+						ukfs[i].update(obs[0][i*3:i*3+3])
+						obs[0][i*3:i*3+3] = ukfs[i].x[:3]
+
 				dataset['next_observations'].append(obs[0])
 				dataset['terminals'].append(done[0])
 				if not done[0]:
@@ -203,8 +386,8 @@ class Policy:
 				print("Test", t, "- Step ", id ,"- Took action: ", action[0], "- Got reward: ", reward[0], "- Info: ", info)
 				if save_results is not None:
 					f.write("Test "+str(t)+"- Step "+str(id)+"- Took action: "+str(action[0])+"- Got reward: "+str(reward[0])+"- Info: "+str(info)+'\n')
-				if render:
-					self.model.get_env().render()
+				if render_this_ep:
+					self._render_venv(venv, mode="rgb_array")
 				rewards.append(reward)
 				id+=1
 				step_time = time.time() - start_time

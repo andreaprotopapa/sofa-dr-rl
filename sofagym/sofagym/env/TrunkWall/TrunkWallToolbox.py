@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """Toolbox: compute reward, create scene, ...
-Developed as an extension of the original work https://github.com/SofaDefrost/SofaGym,
-by adding Domain Randomization techinques.
 """
 
-__authors__ = "Andrea Protopapa, Gabriele Tiboni"
-__contact__ = "andrea.protopapa@polito.it, gabriele.tiboni@polito.it"
+__authors__ = "emenager"
+__contact__ = "etienne.menager@ens-rennes.fr"
 __version__ = "1.0.0"
-__copyright__ = "(c) 2023, Politecnico di Torino, Italy"
-__date__ = "Oct 28 2023"
+__copyright__ = "(c) 2020, Inria"
+__date__ = "Oct 7 2020"
 
 import numpy as np
 

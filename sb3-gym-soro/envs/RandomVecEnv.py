@@ -105,19 +105,27 @@ class RandomSubprocVecEnv(VecEnv):
     def get_endless(self):
         return self.env_method('get_endless')
 
-    # def get_sim_state(self):
-    #     return self.env_method('get_sim_state')
+    def set_physical_initial_state_mismatch(self, cable_offsets, settle_steps=0):
+        self.env_method('set_physical_initial_state_mismatch', cable_offsets, settle_steps)
 
-    # def get_initial_mjstate(self, *args, **kwargs):
-    #     return self.env_method('get_initial_mjstate', *args, **kwargs)
+    def clear_physical_initial_state_mismatch(self):
+        self.env_method('clear_physical_initial_state_mismatch')
 
-    # def set_sim_state(self, mjstates):
-    #     for i, mjstate in enumerate(mjstates):
-    #         self.env_method('set_sim_state', mjstate, indices=i)
+    def get_sim_state(self):
+        return self.env_method('get_sim_state')
 
+    def get_initial_mjstate(self, *args, **kwargs):
+        return self.env_method('get_initial_mjstate', *args, **kwargs)
+
+    def set_sim_state(self, mjstates):
+        for i, mjstate in enumerate(mjstates):
+            self.env_method('set_sim_state', mjstate, indices=i)
 
     def get_task_search_bounds(self):
         return self.env_method('get_task_search_bounds')[0]
+    
+    def set_task_search_bounds(self, *args, **kwargs):
+        return self.env_method('set_task_search_bounds', *args, **kwargs)
 
     def denormalize_parameters_parall(self, parameters):
         # return self.env_method('denormalize_parameters', *args, **kwargs)[0]

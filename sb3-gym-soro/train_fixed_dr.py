@@ -1,8 +1,8 @@
-"""Training DR with a given distribution on Random_envs: 
+"""Droid on Random_envs
 
   Example:
 
-    [Training] python train_fixed_dr.py --env trunkcube-v0 --test_env trunkcube-v0 --seed 0 --now 1 -t 2000000 --run_path ./runs/fixed-DR --bounds_path ./BestBounds/TrunkCube/RFDROPO/bounds_A1S0X.npy --distribution_type truncnorm --wandb_mode disabled
+    python test_droid.py --env RandomHopper-v0 --test_env RandomHopper-v0 -n 1 --budget 20 --now 6 --data custom --data_path tmp/hopper10000 --offline
 
 """
 
@@ -180,10 +180,10 @@ def main():
 def pretty_print_bounds(sim_env, phi):
 		assert (
 				sim_env is not None
-				and isinstance(sim_env.dynamics_indexes, dict)
+				and isinstance(sim_env.dyn_ind_to_name, dict)
 			   )
 
-		return '\n'.join([str(sim_env.dynamics_indexes[i])+':\t'+str(round(phi[i*2],5))+', '+str(round(phi[i*2+1],5)) for i in range(len(phi)//2)])
+		return '\n'.join([str(sim_env.dyn_ind_to_name[i])+':\t'+str(round(phi[i*2],5))+', '+str(round(phi[i*2+1],5)) for i in range(len(phi)//2)])
 
 
 def parse_args():

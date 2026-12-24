@@ -2,6 +2,7 @@
     "test": false,
     "unmodeled": true,
     "unmodeled_param": ["trunkYoungModulus"],
+    "reduced_sensing_points": [3, 8, 14, 20],
     
     "goalList": [[100.0, -100.0, 50.0]], 
     "goalList_test": [[100.0, -100.0, 50.0], [60.0, -100.0, 50.0], [100.0, -100.0, 120.0], [60.0, -100.0, 120.0],

@@ -44,8 +44,6 @@ def add_plugins(rootNode):
     rootNode.addObject('RequiredPlugin', name="SofaMiscFem")
     rootNode.addObject('RequiredPlugin', name="SofaSimpleFem")
     rootNode.addObject('RequiredPlugin', name="SofaRigid")
-    rootNode.addObject('RequiredPlugin', name="Sofa.Component.Collision.Detection.Algorithm")
-    
     return rootNode
 
 def add_visuals_and_solvers(root, config, visu, simu, fricionCoeff):
@@ -62,7 +60,7 @@ def add_visuals_and_solvers(root, config, visu, simu, fricionCoeff):
         spotLoc = [2*source[0], 0, 0]
         root.addObject("SpotLight", position=spotLoc, direction=[-np.sign(source[0]), 0.0, 0.0])
         root.addObject("InteractiveCamera", name='camera', position=source, lookAt=target, zFar=500)
-        #root.addObject('BackgroundSetting', color=[1, 1, 1, 1])
+        root.addObject('BackgroundSetting', color=[1, 1, 1, 1])
     if simu:
         root.addObject('DefaultPipeline', draw=False, depth=6, verbose=False)
         root.addObject('FreeMotionAnimationLoop')
@@ -133,9 +131,11 @@ class Trunk(SofaObject):
         - totalMass
     """
 
-    def __init__(self, parentNode, youngModulus=4500, poissonRatio=0.45, totalMass=0.42, scale = [1 , 1 , 1], inverseMode=False):
+    def __init__(self, parentNode, youngModulus=4500, poissonRatio=0.45, totalMass=0.42, scale = [1 , 1 , 1], reduced_sensing = False, reduced_sensing_points = [], inverseMode=False):
         self.scale = scale
         self.inverseMode = inverseMode
+        self.reduced_sensing = reduced_sensing
+        self.reduced_sensing_points = reduced_sensing_points
         self.node = parentNode.addChild('Trunk')
 
         self.node.addObject('MeshVTKLoader', name='loader', filename=path+'trunk.vtk')
@@ -289,6 +289,7 @@ def createScene(rootNode, config={"source": [-600.0, -25, 100],
     dynamic_params = dict(zip(config["dynamic_params"], utils_rand.set_dynamic_params(config))) # sample new random dynamics
     dynamic_params.update(initial_state_distr)
 
+
     # Chose the mode: visualization or computations (or both)
     visu, simu = False, False
     if 'visu' in mode:
@@ -312,8 +313,11 @@ def createScene(rootNode, config={"source": [-600.0, -25, 100],
         simulation.addObject('SparseLDLSolver', name='precond')
         simulation.addObject('GenericConstraintCorrection', solverName="precond")
         
-    trunk = Trunk(simulation, youngModulus=dynamic_params["trunkYoungModulus"], poissonRatio=dynamic_params["trunkPoissonRatio"], totalMass=dynamic_params["trunkMass"], scale=dynamic_params["trunkScale"], inverseMode=False)
-    
+    trunk = Trunk(simulation, youngModulus=dynamic_params["trunkYoungModulus"], 
+                  poissonRatio=dynamic_params["trunkPoissonRatio"], totalMass=dynamic_params["trunkMass"], 
+                  scale=dynamic_params["trunkScale"], 
+                  reduced_sensing=config["reduced_sensing"], reduced_sensing_points=config["reduced_sensing_points"],
+                  inverseMode=False)
     rootNode.trunk = trunk
 
     # vizualize cable trackers

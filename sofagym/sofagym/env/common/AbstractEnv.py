@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """AbstractEnv to make the link between Gym and Sofa.
-Developed as an extension of the original work https://github.com/SofaDefrost/SofaGym,
-by adding Domain Randomization techinques.
 """
 
-__authors__ = "Andrea Protopapa, Gabriele Tiboni"
-__contact__ = "andrea.protopapa@polito.it, gabriele.tiboni@polito.it"
+__authors__ = ("PSC", "dmarchal", "emenager")
+__contact__ = ("pierre.schegg@robocath.com", "damien.marchal@univ-lille.fr", "etienne.menager@ens-rennes.fr")
 __version__ = "1.0.0"
-__copyright__ = "(c) 2023, Politecnico di Torino, Italy"
-__date__ = "Oct 28 2023"
+__copyright__ = "(c) 2020, Robocath, CNRS, Inria"
+__date__ = "Oct 7 2020"
 
 import gym
 from gym.utils import seeding
@@ -21,9 +19,9 @@ import sys
 from scipy.stats import truncnorm
 import pdb
 
-#sys.path.append('/home/aprotopapa/code/MySofa/sofa_rl/stlib3')
 import splib
 from splib import animation
+import torch as to
 
 from sofagym.env.common.viewer import Viewer
 from sofagym.env.common.rpc_server import start_server, add_new_step, get_result, clean_registry, close_scene
@@ -257,6 +255,8 @@ class AbstractEnv(gym.Env):
             self.set_gaussian_distribution(distr)
         elif dr_type == 'fullgaussian':
             self.set_fullgaussian_distribution(distr['mean'], distr['cov'])
+        elif dr_type == 'NPDR':
+            self.set_NPDR_distribution(distr)
         else:
             raise Exception('Unknown dr_type:'+str(dr_type))
 
@@ -295,6 +295,11 @@ class AbstractEnv(gym.Env):
         self.sampling = 'fullgaussian'
         self.mean_task[:] = mean
         self.cov_task = np.copy(cov)
+        return
+    
+    def set_NPDR_distribution(self, posterior):
+        self.sampling = 'NPDR'
+        self.posterior = posterior
         return
 
     def set_task_search_bounds(self):
@@ -375,6 +380,14 @@ class AbstractEnv(gym.Env):
 
             sample = self.denormalize_parameters(sample)
             return sample
+        
+        elif self.sampling == 'NPDR':
+            num_samples = 1
+            domain_params_npdr = to.stack(
+                [self.posterior.sample((num_samples,),)],
+                dim=0,
+            )
+            return np.array(domain_params_npdr.reshape(1, -1, domain_params_npdr.shape[-1]).squeeze())
 
         else:
             raise ValueError('sampling value of random env needs to be set before using sample_task() or set_random_task(). Set it by uploading a DR distr from file.')
@@ -624,6 +637,7 @@ class AbstractEnv(gym.Env):
         """
         self.close()
         self.initialization()
+
         splib.animation.animate.manager = None
         if not self.goalList:
             self.goalList = self.config["goalList"]

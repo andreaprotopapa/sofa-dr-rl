@@ -1,10 +1,19 @@
-# SOFA-DR-RL: Training Reinforcement Learning Policies for Soft Robots with Domain Randomization in SOFA Framework
+# SOFA-DR-RL: Domain Randomization for Soft Robots in SOFA
 
-This repository contains the code for the paper "**Domain Randomization for Robust, Affordable and Effective Closed-loop Control of Soft Robots**" (Gabriele Tiboni, Andrea Protopapa, Tatiana Tommasi, Giuseppe Averta - IROS2023), here presented as an easy-to-use extension for SofaGym and SOFA Framework.
+This repository contains the SOFA soft-robot tasks, Domain Randomization (DR) tools and RL training code of two papers:
 
-[Paper](https://ieeexplore.ieee.org/document/10342537) / [Preprint](https://arxiv.org/abs/2303.04136) / [Website](https://andreaprotopapa.github.io/dr-soro/) / [Video](https://andreaprotopapa.github.io/dr-soro/)
+- **RF-DROPO: Data-Efficient Adaptive Domain Randomization for Zero-Shot Sim-to-Real Transfer of Soft Robot Control Policies**
+  Andrea Protopapa, Gabriele Tiboni, Julien Vandaele, Tatiana Tommasi, Raffaello Camoriano, Christian Duriez, Giuseppe Averta. *The International Journal of Robotics Research (IJRR)*, 2026.
+  [Project page](https://andreaprotopapa.github.io/rfdropo/) / [arXiv](https://arxiv.org/abs/2612.34831). See [RF-DROPO (IJRR 2026)](#rf-dropo-ijrr-2026) below.
+- **Domain Randomization for Robust, Affordable and Effective Closed-loop Control of Soft Robots**
+  Gabriele Tiboni, Andrea Protopapa, Tatiana Tommasi, Giuseppe Averta. IROS 2023.
+  [Preprint](https://arxiv.org/abs/2303.04136) / [Website](https://andreaprotopapa.github.io/dr-soro/). The exact code of that paper is tagged [`iros2023`](https://github.com/andreaprotopapa/sofa-dr-rl/tree/iros2023).
 
-## Abstract
+Related repositories:
+- [rf-dropo](https://github.com/andreaprotopapa/rf-dropo): the RF-DROPO algorithm, as a standalone Python package used by this repository.
+- [genesis-worm](https://github.com/andreaprotopapa/genesis-worm): the Worm locomotion task of the IJRR paper (Genesis MPM).
+
+## Abstract (IROS 2023)
 Soft robots are gaining popularity due to their safety and adaptability, and the SOFA Framework plays a crucial role in this field by enhancing soft robot modeling and simulation. However, modeling complexity, often approximated, challenges the efficacy of reinforcement learning (RL) in real-world scenarios due to a significant domain gap between simulations and physical platforms.
 
 In this work, we leverage the [SOFA simulation platform](https://github.com/sofa-framework/sofa) to demonstrate how Domain Randomization (DR) enhances RL policies for soft robots. Our approach improves robustness against unknown dynamics parameters and drastically reduces training time by using simplified dynamic models. We introduce an algorithmic extension for offline adaptive domain randomization (RF-DROPO) to facilitate sim-to-real transfer of soft-robot policies. Our method accurately infers complex dynamics parameters and trains robust policies that transfer to the target domain, especially for contact-reach tasks like cube manipulation. 
@@ -18,10 +27,11 @@ All DR-compatible benchmark tasks and our method's implementation are accessible
 ## Table of Contents
 1. [Installation](#installation)
 2. [Quick Start](#quick-start)
-3. [Details](#details)
-4. [Examples](#examples)
-5. [Troubleshooting](#troubleshooting)
-6. [Citing](#citing)
+3. [RF-DROPO (IJRR 2026)](#rf-dropo-ijrr-2026)
+4. [Details](#details)
+5. [Examples (IROS 2023)](#examples)
+6. [Troubleshooting](#troubleshooting)
+7. [Citing](#citing)
 
 ## Installation
 ### Requirements
@@ -52,14 +62,9 @@ pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
 pip install -r ./required_python_libs.txt
 pip install -e ./sofagym
 ```
-**Optional** - If you want to use a specific Domain Randomization algorithm different from Uniform Domain Randomization (UDR), you have to install it as follows:
-- **RF-DROPO** ([external repo](https://github.com/gabrieletiboni/rf-dropo))
-```
-git clone https://github.com/gabrieletiboni/rf-dropo.git
-pip install -r ./rf-dropo/required_python_libs.txt
-pip install -e ./rf-dropo
-```
-- **BayesSim** (internally deployed in `./sb3-gym-soro/methods`)
+**RF-DROPO** is installed as a package from [rf-dropo](https://github.com/andreaprotopapa/rf-dropo) by `required_python_libs.txt` (or `pip install git+https://github.com/andreaprotopapa/rf-dropo.git`).
+
+**Optional** - **BayesSim** (IROS 2023 baseline, internally deployed in `./sb3-gym-soro/methods`)
 ```
 pip install -r ./sb3-gym-soro/methods/bayessim-replay/delfi/required_python_libs.txt
 pip install -e ./sb3-gym-soro/methods/bayessim-replay/delfi
@@ -93,17 +98,18 @@ python test.py --test_env trunkcube-v0 --offline --test_render
 See below for more examples on testing the toolkit, in the [Examples section](https://github.com/andreaprotopapa/sofa-dr-rl/tree/main#examples).
 
 ### Features
-- Gym environments for Soft Robots with Domain Randomization support: *TrunkReach*, *TrunkPush*, *TrunkLift*, and *Multigait*
+- Gym environments for Soft Robots with Domain Randomization support: *TrunkReach*, *TrunkPush*, *TrunkPushObstacle*, *TrunkLift*, and *Multigait*
   - Unmodeled variant for the *TrunkPush* environment
 - DR parametric distributions: uniform, normal, truncnormal
 - Automatic sampling of new dynamics when `env.reset()` is called
-- DR inference methods: *RF-DROPO*, *BayesSim*
+- DR inference methods: *RF-DROPO* ([rf-dropo](https://github.com/andreaprotopapa/rf-dropo) package), *BayesSim*
   
 ### Environments
 | Gym name          | task                                                             | dim $\xi$ | $\xi$                                                                                                    | unmodeled variant |
 |-------------------|------------------------------------------------------------------|-----------|----------------------------------------------------------------------------------------------------------|-------------------|
 |`trunk-v0`         | *TrunkReach*: reach a target goal position                       | 3         | Trunk Mass, Poisson Ratio, Young's Modulus                                                               | -                 |
 |`trunkcube-v0`     | *TrunkPush*: push a cube to a target goal position               | 5         | Cube Mass, Friction Coefficient, Trunk Mass, Poisson Ratio, Young's Modulus                              | yes               |
+|`trunkcubeobstacle-v0`| *TrunkPushObstacle*: push a cube to a target goal position around an obstacle | 5 | Cube Mass, Friction Coefficient, Trunk Mass, Poisson Ratio, Young's Modulus | yes |
 |`trunkwall-v0`     | *TrunkLift*: lift a flat object in the presence of a nearby wall | 1         | Wall Position                                                                                            | -                 |
 |`multigaitrobot-v0`| *Multigait*: walking forward with the highest speed              | 3         | Multigait mass, PDMS Poisson Ratio, PDMS Young's Modulus, EcoFlex Poisson Ratio, EcoFlex Young's Modulus | -                 |
 
@@ -127,6 +133,58 @@ env.set_dr_training(False)
 
 # ... evaluate policy in non-randomized env
 ```
+
+## RF-DROPO (IJRR 2026)
+
+RF-DROPO infers a DR distribution over the simulator's dynamics parameters from as little as a single real-world trajectory, by replaying the recorded actions open-loop from the known initial state (no intermediate resets). The algorithm lives in the [rf-dropo](https://github.com/andreaprotopapa/rf-dropo) package; this repository provides the SOFA tasks and the experiment scripts.
+
+All commands run from `sb3-gym-soro/`. Every experiment has two stages: inference (`train_dropo.py --inference_only`, writes `best_phi.npy` in the run folder) and policy training with the inferred distribution (`train_dropo.py --training_only --bounds_path <run>/best_phi.npy`). Omitting both flags runs them one after the other. Evaluate a trained policy with `test.py --load_path <run>`.
+
+### Settings used in the paper
+- RF-DROPO: CMA-ES with `--budget 5000`, `--sample_size 100` (K), `-eps 1e-4` (ϵ), horizon scheduling with `--alpha 1`, a single target trajectory of T = 100 transitions (`-n 1`), normalized search space. These are the script defaults; the paper's runs used `--now 25` parallel environments.
+- PPO: 2M timesteps (`-t 2000000`), learning rate `1e-4`, mini-batches of 144, 3 hidden layers of 512 units (script defaults).
+- 5 seeds per method (`--seed 0..4`).
+
+### Tasks
+| Gym name | Task | Inferred parameters ξ |
+|---|---|---|
+| `trunk-v0` | *TrunkReach* | Trunk mass, Poisson's ratio, Young's modulus |
+| `trunkcube-v0` | *TrunkPush* | Cube mass, friction coefficient, Trunk mass, Poisson's ratio, Young's modulus |
+| `trunkcubeobstacle-v0` | *TrunkPushObstacle* | as TrunkPush; the obstacle is not modeled during inference |
+
+Nominal values and search ranges (Table 2 of the paper) are in each environment's `*_random_config.json`.
+
+### Experiments
+| Paper | Experiment | Command (from `sb3-gym-soro/`) |
+|---|---|---|
+| Table 3, Fig. 4 | TrunkReach | `python train_dropo.py --env trunk-v0 --data custom --data_path Dataset/Trunk/20230226-224134_1trajectories.npy -n 1 --seed 0 --now 25 --run_path runs/trunkreach --wandb_mode disabled` |
+| Table 3, Fig. 5, 6 | TrunkPush | `python train_dropo.py --env trunkcube-v0 --data custom --data_path Dataset/TrunkCube/20230208-091408_1episodes.npy -n 1 --seed 0 --now 25 --run_path runs/trunkpush --wandb_mode disabled` |
+| Fig. 7 | TrunkPushObstacle | infer on TrunkPush as above (`--inference_only`), then `python train_dropo.py --env trunkcubeobstacle-v0 --training_only --bounds_path <trunkpush_run>/best_phi.npy --seed 0 --now 25 --run_path runs/trunkpushobstacle --wandb_mode disabled` |
+| Fig. 8 | Young's modulus misspecification | TrunkPush command with `--unmodeled YM-<value>`, value in {3150, 3600, 4050, 4950, 5400, 5850} |
+| Fig. 9 | Poisson's ratio misspecification | TrunkPush command with `--unmodeled PR-<value>`, value in {0.4365, 0.4455, 0.44775, 0.449, 0.4499, 0.4501, 0.451, 0.45225, 0.4545} |
+| Fig. 10 | Horizon growth rate | TrunkPush inference with `--alpha` in {0.25, 0.5, 1, 1.5, 2} |
+| Fig. 11 | No horizon scheduling | TrunkPush inference with `--schedule none` |
+| Fig. 12 | Trajectory length | TrunkPush inference with `--clip_episode_length` T ≤ 100 (e.g. 10; also `Dataset/TrunkCube/20230208-091408_1episodes_truncated_10.npy`) |
+| Fig. 13 | Initial-state mismatch | TrunkPush inference with `--rf_initial_cable_offset_std` in {0, 0.0151875, 0.030375, 0.06075, 0.243} (σ_c ∈ {0, b/16, b/8, b/4, b}, b = 0.243 mm) and `-eps` in {1e-4, 1e-3, 1e-2} |
+| Sec. 5.4, Fig. 16-19 | Sim2Real on the real Trunk | inference on a real trajectory with reduced sensing, e.g. `python train_dropo.py --env trunkcube-v0 --reduced_sensing --data custom --data_path optitrack_data/AKLWI2_collected_data_20250618-163435_filtered.npy -n 1 --rf_initial_obs_noise_var_path optitrack_data/initial_obs_variance.npy --now 25 --run_path runs/sim2real --wandb_mode disabled`; deploy with `real_deployment/closed_loop_control.py` |
+| Appendix I | Compute breakdown | `python bench_sofa_compute.py --dropo-dataset Dataset/TrunkCube/20230208-091408_1episodes.npy --now 25` |
+
+UDR (`train_udr.py`) and the oracle policy trained on the nominal parameters (`train.py`) are also included. The BayesSim and NPDR baselines of the IJRR paper are not part of this repository.
+
+### Real robot
+- `sb3-gym-soro/optitrack_data/`: the real Trunk trajectories recorded with OptiTrack (raw `.csv`, converted `.npy`, UKF-filtered `_filtered.npy`) and the initial-observation variance (`initial_obs_variance.*`, from `compute_initial_obs_variance.py`). `create_dataset.py` converts a recording into an RF-DROPO dataset.
+- `real_deployment/`: open-loop data collection (`open_loop_control.py`) and closed-loop policy execution (`closed_loop_control.py`) with OptiTrack (NatNet) and an Arduino driving the cables. Pass `--port`, `--server_ip` and `--local_ip` for your setup.
+
+### Figures
+`visualizations/` contains the scripts and result data for the paper's figures (run them from that folder; add `--save_plot True --savedir <dir>` to save a PDF):
+
+| Script | Figure |
+|---|---|
+| `boxplot_trunkreach.py`, `statistical_analysis_trunkreach.py` | Fig. 4 and the statistical tests of Appendix G |
+| `boxplot_trunkpush.py` | Fig. 5 |
+| `groupedboxplot_trunkpush_unm_YM_multi.py`, `groupedboxplot_trunkpush_unm_PR_multi.py` | Fig. 8, 9 |
+| `dataEfficiency_comparison.py` | Fig. 12 |
+| `real_exps_successrate_vs_threshold.py`, `real_exps_violin_trunkpush.py`, `real_exps_scatter_rollouts.py`, `real_exps_seedwise_trunkpush.py` | Sim2Real results (Sec. 5.4) |
 
 ## Details
 ### 0. Randomized configuration of the Gym environment
@@ -212,6 +270,8 @@ To evaluate the effectiveness of various methods in a Sim-to-Real setting, it is
 Subsequently, we can now evaluate the learned policy by applying it to a target simulated environment with the nominal target dynamics parameters that we attempted to infer during the inference phase.
 
 ## Examples
+The examples below are those of the IROS 2023 paper. For the IJRR 2026 experiments see [RF-DROPO (IJRR 2026)](#rf-dropo-ijrr-2026).
+
 Notes:
 - Each of the following examples should be executed within the training directory `sb3-gym-soro`. Therefore, please ensure that you change the current working directory to this location (i.e., `cd sb3-gym-soro`).
 - Our toolkit is integrated with `wandb`. If you wish to use it, remember to log in beforehand and include the corresponding option in the command (i.e., `--wandb_mode online`).
@@ -305,10 +365,27 @@ We found that Domain Randomization is effective in enhancing robustness during t
     python test.py --test_env multigaitrobot-v0 --test_episodes 1 --seed 0 --offline --load_path ./example-results/multigait/2023_02_07_08_37_02_multigaitrobot-v0_ppo_t341000_seed1_hactarlogin358482_X54NP --test_render
     ```
 ## Troubleshooting
+- SofaGym starts each SOFA scene in a child process with the `python3` found on your `PATH`: activate the environment where `gym` and `sofagym` are installed (e.g. `conda activate <env>`) before launching the scripts.
+- The message `OSError: [Errno 98] Address already in use` printed by a background thread when an environment is created is harmless.
 - If you are using a conda environment to run this tooolkit, you may fail in some errors with OpenGL libraries (e.g., `libGL error`). In this case you can try to install `conda install -c conda-forge libstdcxx-ng` or follow [this guide](https://stackoverflow.com/questions/72110384/libgl-error-mesa-loader-failed-to-open-iris) for more troubleshooting.
 
 ## Citing
-If you use this repository, please consider citing us:
+If you use RF-DROPO or the IJRR experiments, please cite:
+
+```bibtex
+@article{protopapa2026rfdropo,
+  title         = {RF-DROPO: Data-Efficient Adaptive Domain Randomization for Zero-Shot Sim-to-Real Transfer of Soft Robot Control Policies},
+  author        = {Protopapa, Andrea and Tiboni, Gabriele and Vandaele, Julien and Tommasi, Tatiana and Camoriano, Raffaello and Duriez, Christian and Averta, Giuseppe},
+  journal       = {The International Journal of Robotics Research},
+  year          = {2026},
+  note          = {To appear},
+  eprint        = {2612.34831},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2612.34831}
+}
+```
+
+If you use the DR toolkit of the IROS 2023 paper, please cite:
 
 ```bibtex
 @inproceedings{tiboni2023domain,

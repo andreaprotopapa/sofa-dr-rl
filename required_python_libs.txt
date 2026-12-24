@@ -13,6 +13,9 @@ nevergrad==0.11.0
 cma
 seaborn
 pyquaternion
+filterpy        # real-robot data filtering
+pyyaml          # test_batch.py
+statsmodels     # visualizations/statistical_analysis_trunkreach.py
 
 # for sofagym
 psutil
@@ -21,3 +24,6 @@ glfw
 pyopengl
 imageio
 imageio-ffmpeg
+
+# RF-DROPO (IJRR 2026)
+rfdropo @ git+https://github.com/andreaprotopapa/rf-dropo.git

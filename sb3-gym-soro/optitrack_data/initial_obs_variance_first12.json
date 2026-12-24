@@ -1,0 +1,28 @@
+{
+  "variance_vector": [
+    0.13540011123802942,
+    0.028436029943289337,
+    0.02255359842218141,
+    0.13772691221198502,
+    0.2223682611299945,
+    0.15836648640799034,
+    0.3176858656745449,
+    1.6129594049452134,
+    0.1789810373631351,
+    1.1287797357887652,
+    5.30168278218834,
+    0.46279210641486657
+  ],
+  "num_trajectories": 5,
+  "observation_dim": 12,
+  "original_observation_dim": 22,
+  "first_n_dims": 12,
+  "filtering": false,
+  "source_files": [
+    "sb3-gym-soro/optitrack_data/AKLWI1_collected_data_20250320-192035_filtered.npy",
+    "sb3-gym-soro/optitrack_data/AKLWI1_collected_data_20250320-192554_filtered.npy",
+    "sb3-gym-soro/optitrack_data/AKLWI2_collected_data_20250618-163435_filtered.npy",
+    "sb3-gym-soro/optitrack_data/AKLWI2_collected_data_20250618-163534_filtered.npy",
+    "sb3-gym-soro/optitrack_data/AKLWI2_collected_data_20250618-164142_filtered.npy"
+  ]
+}

@@ -1,12 +1,8 @@
-"""Test script using sb3-gym-template
+"""Evaluate a trained policy
 
   Examples:
-    
-    [Trunk]     python test.py --test_env trunk-v0 --test_episodes 1 --seed 0 --offline --load_path ./example-results/trunk/RFDROPO/2023_02_28_20_31_32_trunk-v0_ppo_t2000000_seed2_login027851592_TM84F --test_render
-    [TrunkCube] python test.py --test_env trunkcube-v0 --test_episodes 1 --seed 0 --offline --load_path ./example-results/trunkcube/RFDROPO/2023_07_10_11_34_58_trunkcube-v0_ppo_t2000000_seed1_7901a3c94a22_G0QXG --test_render
-    [TrunkWall] python test.py --test_env trunkwall-v0 --test_episodes 1 --seed 0 --offline --load_path ./example-results/trunkwall/2023_02_26_20_46_59_trunkwall-v0_ppo_t2000000_seed3_mn011935323_R922D --test_render
-    [Multigait] python test.py --test_env multigaitrobot-v0 --test_episodes 1 --seed 0 --offline --load_path ./example-results/multigait/2023_02_07_08_37_02_multigaitrobot-v0_ppo_t341000_seed1_hactarlogin358482_X54NP --test_render
-
+  python test.py --test_env trunkcube-v0 --test_episodes 1 --seed 0 --offline --load_path <run_dir> --test_render
+  python test.py --test_env multigaitrobot-v0 --test_episodes 10 --seed 1 --load_path <run_dir> --test_rand_dynamics --distribution_type truncnorm --bounds_path ./BestBounds/MultiGait/gauss_bounds.npy
 
 """
 from pprint import pprint
@@ -32,11 +28,46 @@ from policy.policy import Policy
 
 from sofagym import *
 
+TRUNKCUBE_LIKE_ENVS = {"trunkcube-v0", "trunkcubeobstacle-v0"}
+
+# SofaGym envs whose constructor accepts config_ext_dict (used to override timer_limit, etc.)
+ENVS_SUPPORT_CONFIG_EXT_DICT = frozenset(
+    {"trunkcube-v0", "trunkcubeobstacle-v0", "trunkwall-v0"}
+)
+
+
+def shutdown_after_test(policy):
+    """Close SB3 / SofaGym envs so the process exits (needed for test_batch sequential runs)."""
+    model = getattr(policy, "model", None)
+    if model is None:
+        return
+    env = getattr(model, "env", None)
+    if env is not None:
+        try:
+            env.close()
+        except Exception as e:
+            print(f"[WARN] model.env.close() failed: {e}", file=sys.stderr)
+    plt.close("all")
+
+
 def main():
 
     assert args.test_env is not None and args.load_path is not None
-    if args.test_render:
-        assert args.now == 1 # visualize the render is meaningful only with one worker
+    render_enabled = args.test_render or args.save_video
+    if render_enabled:
+        assert args.now == 1 # rendering/video is meaningful only with one worker
+    if args.reduced_sensing and args.test_env not in TRUNKCUBE_LIKE_ENVS:
+        raise ValueError(f"Reduced sensing setting implemented only for {sorted(TRUNKCUBE_LIKE_ENVS)}. Got test_env={args.test_env}")
+    if args.noisy_setting and args.test_env not in TRUNKCUBE_LIKE_ENVS:
+        raise ValueError(f"Noisy setting implemented only for {sorted(TRUNKCUBE_LIKE_ENVS)}. Got test_env={args.test_env}")
+    if args.timer_limit is not None:
+        if args.timer_limit < 1:
+            raise ValueError("--timer_limit must be >= 1")
+        if args.test_env not in ENVS_SUPPORT_CONFIG_EXT_DICT:
+            raise ValueError(
+                f"--timer_limit is only supported for envs that accept config_ext_dict: "
+                f"{sorted(ENVS_SUPPORT_CONFIG_EXT_DICT)}. Got test_env={args.test_env!r}."
+            )
 
     pprint(vars(args))
     set_seed(args.seed)
@@ -54,14 +85,19 @@ def main():
              # mode=('online' if not args.offline else 'disabled'))
              mode='disabled')
 
-    run_path = args.load_path+"/test/"+get_current_date()+"_"+socket.gethostname()+"_"+random_string+"/"
-    create_dirs(run_path)
-
-    test_env = gym.make(args.test_env)
-    test_env.config["save_path"] = run_path
-
-    wandb.config.path = run_path
-    wandb.config.hostname = socket.gethostname()
+    if args.test_env in TRUNKCUBE_LIKE_ENVS:
+        _mk = dict(reduced_sensing=args.reduced_sensing, noisy_setting=args.noisy_setting)
+        if args.timer_limit is not None:
+            _mk["config_ext_dict"] = {"timer_limit": int(args.timer_limit)}
+        test_env = gym.make(args.test_env, **_mk)
+    else:
+        if args.timer_limit is not None:
+            test_env = gym.make(
+                args.test_env,
+                config_ext_dict={"timer_limit": int(args.timer_limit)},
+            )
+        else:
+            test_env = gym.make(args.test_env)
 
     if args.test_rand_dynamics:
         assert args.bounds_path is not None and args.distribution_type is not None
@@ -69,8 +105,31 @@ def main():
         bounds = list(np.load(args.bounds_path))
         print(pretty_print_bounds(test_env, bounds),'\n')
 
-        
-        test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=RandomSubprocVecEnv)
+        if args.test_env in TRUNKCUBE_LIKE_ENVS:
+            _ekw = {
+                "reduced_sensing": args.reduced_sensing,
+                "noisy_setting": args.noisy_setting,
+            }
+            if args.timer_limit is not None:
+                _ekw["config_ext_dict"] = {"timer_limit": int(args.timer_limit)}
+            test_env = make_vec_env(
+                args.test_env,
+                n_envs=args.now,
+                seed=args.seed,
+                vec_env_cls=RandomSubprocVecEnv,
+                env_kwargs=_ekw,
+            )
+        else:
+            _ekw = None
+            if args.timer_limit is not None:
+                _ekw = {"config_ext_dict": {"timer_limit": int(args.timer_limit)}}
+            test_env = make_vec_env(
+                args.test_env,
+                n_envs=args.now,
+                seed=args.seed,
+                vec_env_cls=RandomSubprocVecEnv,
+                env_kwargs=_ekw,
+            )
 
         if args.distribution_type == "truncnorm":
             wandb.run.summary["gaussian_dr"] = bounds
@@ -85,51 +144,111 @@ def main():
 
     """Evaluation on target domain"""
     print('\n\n--- TARGET DOMAIN EVALUATION ---')
-    #test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv) # , vec_env_cls=RandomSubprocVecEnv
-    load_path  = os.path.join(args.load_path, "best_model.zip")
-    assert os.path.exists(load_path), "best_model.zip hasn't been saved because too few evaluations have been performed. Check --eval_freq and -t in train.py"
+
     
     size_layer=[]
     for _ in range(args.n_layers):
         size_layer.append(args.n_neurons)
+
+    if args.test_env == "trunkcube-pyrado-v0":
+        test_env.evaluation = True
+        test_env.env.evaluation = True
     
-    policy = Policy(algo=args.algo,
-                    env=test_env,
-                    device=args.device,
-                    seed=args.seed,
-                    lr=args.lr, 
-                    batch_size=args.batch_size,
-                    size_layer=size_layer,
-                    load_from_pathname=load_path)
+    #test_env = make_vec_env(args.test_env, n_envs=args.now, seed=args.seed, vec_env_cls=SubprocVecEnv) # , vec_env_cls=RandomSubprocVecEnv
+    if os.path.isfile(args.load_path):
+        run_path = "."+"/test/"
+        create_dirs(run_path)
+        load_path=args.load_path
+        policy = Policy(algo=args.algo,
+                env=test_env,
+                device=args.device,
+                seed=args.seed,
+                lr=args.lr, 
+                batch_size=args.batch_size,
+                size_layer=size_layer)
+        policy.load_state_dict(load_path)
+    elif os.path.isdir(args.load_path):
+        run_path = args.load_path+"/test/"+get_current_date()+"_"+socket.gethostname()+"_"+random_string+"/"
+        create_dirs(run_path)
+        load_path  = os.path.join(args.load_path, "best_model.zip")
+        assert os.path.exists(load_path), "best_model.zip hasn't been saved because too few evaluations have been performed. Check --eval_freq and -t in train.py"
+        policy = Policy(algo=args.algo,
+                env=test_env,
+                device=args.device,
+                seed=args.seed,
+                lr=args.lr, 
+                batch_size=args.batch_size,
+                size_layer=size_layer,
+                load_from_pathname=load_path)
+    else:
+        raise ValueError(f"{args.load_path}: data path is not correct")
+    
     print("Best model loaded.\nStart testing.")
 
-    if args.test_eval:
-        mean_reward, std_reward = policy.eval(n_eval_episodes=args.test_episodes, render=args.test_render)
-        print('Target reward and stdev:', mean_reward, std_reward)
-    else:
-        policy.test(n_test_episodes=args.test_episodes, render=args.test_render, 
-                    save_dataset=args.save_dataset, save_results=run_path, random_dynamics=args.test_rand_dynamics, seed=args.seed)
-    # wandb.run.summary["target_mean_reward"] = mean_reward
-    # wandb.run.summary["target_std_reward"] = std_reward
+    if hasattr(test_env, 'config'):
+        test_env.config["save_path"] = run_path
+        if args.save_video:
+            # Redirect SofaGym video/images to this evaluation run.
+            test_env.config["save_path_video"] = os.path.join(run_path, "video")
+            test_env.config["save_path_image"] = os.path.join(run_path, "img")
+            test_env.config["save_path_results"] = os.path.join(run_path, "data")
+            os.makedirs(test_env.config["save_path_video"], exist_ok=True)
 
-    # policy.test(n_test_episodes=args.test_episodes, render=args.test_render)
+    wandb.config.path = run_path
+    wandb.config.hostname = socket.gethostname()
 
-    wandb.finish()
+    try:
+        if args.test_eval:
+            mean_reward, std_reward = policy.eval(
+                n_eval_episodes=args.test_episodes,
+                render=args.test_render,
+                save_video=args.save_video,
+                save_video_episodes=args.video_episodes,
+                video_dir=run_path,
+            )
+            print('Target reward and stdev:', mean_reward, std_reward)
+        else:
+            policy.test(
+                n_test_episodes=args.test_episodes,
+                render=args.test_render,
+                save_video=args.save_video,
+                save_video_episodes=args.video_episodes,
+                video_dir=run_path,
+                save_dataset=args.save_dataset,
+                save_results=run_path,
+                random_dynamics=args.test_rand_dynamics,
+                seed=args.seed,
+                dropout_prob_3=args.dropout_prob,
+                dropout_prob_4=args.dropout_prob,
+                filtering_data=args.filtering_data,
+                repeat_action=args.repeat_action,
+                noisy_data=args.noisy_data,
+            )
+    finally:
+        print("[test.py] Closing environment and releasing resources...", flush=True)
+        try:
+            shutdown_after_test(policy)
+        except Exception as e:
+            print(f"[WARN] shutdown_after_test failed: {e}", file=sys.stderr)
+        try:
+            wandb.finish()
+        except Exception as e:
+            print(f"[WARN] wandb.finish() failed: {e}", file=sys.stderr)
 
 def pretty_print_bounds(sim_env, phi):
 		assert (
 				sim_env is not None
-				and isinstance(sim_env.dynamics_indexes, dict)
+				and isinstance(sim_env.dyn_ind_to_name, dict)
 			   )
 
-		return '\n'.join([str(sim_env.dynamics_indexes[i])+':\t'+str(round(phi[i*2],5))+', '+str(round(phi[i*2+1],5)) for i in range(len(phi)//2)])
+		return '\n'.join([str(sim_env.dyn_ind_to_name[i])+':\t'+str(round(phi[i*2],5))+', '+str(round(phi[i*2+1],5)) for i in range(len(phi)//2)])
 
 
 
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--test_env', default='trunkcube-v0', type=str, help='Test gym env')
+    parser.add_argument('--test_env', default=None, type=str, help='Test gym env')
     parser.add_argument('--group', default=None, type=str, help='Wandb run group')
     parser.add_argument('--algo', default='ppo', type=str, help='RL Algo (ppo, sac)')
     parser.add_argument('--lr', default=1e-3, type=float, help='Learning rate')
@@ -139,18 +258,32 @@ def parse_args():
     parser.add_argument('--now', default=1, type=int, help='Number of cpus for parallelization')
     parser.add_argument('--test_episodes', default=1, type=int, help='# episodes for test evaluations')
     parser.add_argument('--test_render', default=False, action='store_true', help='Render test episodes')
+    parser.add_argument('--save_video', default=False, action='store_true', help='Save mp4 videos during evaluation (requires rendering)')
+    parser.add_argument('--video_episodes', default=1, type=int, help='Number of evaluation episodes to save as video')
     parser.add_argument('--seed', default=0, type=int, help='Random seed')
     parser.add_argument('--device', default='cpu', type=str, help='<cpu,cuda>')
     parser.add_argument('--verbose', default=0, type=int, help='0,1,2')
     parser.add_argument('--notes', default=None, type=str, help='Wandb notes')
-    parser.add_argument('--offline', default=False, action='store_true', help='Offline run without wandb')
-    parser.add_argument('--load_path', default='./example-results/trunkcube/RFDROPO/2023_07_10_11_34_58_trunkcube-v0_ppo_t2000000_seed1_7901a3c94a22_G0QXG', type=str, help='Path of the model to load')
+    parser.add_argument('--offline', default=True, action='store_true', help='Offline run without wandb')
+    parser.add_argument('--load_path', default=None, type=str, help='Path of the model to load')
     parser.add_argument('--test_eval', default=False, action='store_true', help='Use of evaluate_policy')
     parser.add_argument('--save_dataset', default=False, action='store_true', help='Save dataset of observations, actions during each test episode')
     parser.add_argument('--test_rand_dynamics', default=False, action='store_true', help='Test on randomized dynamics')
     parser.add_argument('--distribution_type', default=None, type=str, help='Type of distribution: uniform, truncnorm')
     parser.add_argument('--bounds_path', default=None, type=str, help='Path for bounds to be loaded')
-
+    parser.add_argument('--reduced_sensing', default=False, action='store_true', help='Reduced sensing setting (implemented only for trunkcube env)')
+    parser.add_argument('--dropout_prob', default=0.0, type=float, help='Dropout probability of losing a trunk\'s section observation')
+    parser.add_argument('--filtering_data', default=False, action='store_true', help='Filtering data of trunk\'s sections')
+    parser.add_argument('--repeat_action', default=False, action='store_true', help='Repeat the same action in case of section\'s lost')
+    parser.add_argument('--noisy_data', default=False, action='store_true', help='Add gaussian noise to the trunk observations')
+    parser.add_argument('--noisy_setting', default=False, action='store_true', help='Obs and actions are noised')
+    parser.add_argument(
+        '--timer_limit',
+        default=None,
+        type=int,
+        help='Override SofaGym config timer_limit (max env steps per episode). '
+        'Only for envs that support config_ext_dict, e.g. trunkcube-v0, trunkcubeobstacle-v0, trunkwall-v0.',
+    )
     return parser.parse_args()
 
 args = parse_args()
