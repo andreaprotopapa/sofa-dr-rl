@@ -25,8 +25,8 @@ sudo apt-get install git-all
 . activate sofa_source
 conda deactivate
 conda activate sofa_source
-export PYTHONPATH=/home/aprotopapa/code/MySofa/sofa/build/lib/python3/site-packages
-export SOFA_ROOT=/home/aprotopapa/code/MySofa/sofa/build
+export PYTHONPATH=/path/to/sofa/build/lib/python3/site-packages
+export SOFA_ROOT=/path/to/sofa/build
 wandb login
 ...
 cd sb3-gym-soro
@@ -103,9 +103,9 @@ After all the installations, it is necessary to:
 	- `<plugin>.so`
 3. To make SofaGym able to run Sofa, you need to set an enviromental variable:
 	- `export SOFA_ROOT= <path>/<to>/<sofa>/<build>`
-		- example: `export SOFA_ROOT=/home/aprotopapa/code/MySofa/sofa/build`
+		- example: `export SOFA_ROOT=/path/to/sofa/build`
 	- `export PYTHONPATH=<path>/<to>/<python3>/<site-packages>`
-		- example: `export PYTHONPATH=/home/aprotopapa/code/MySofa/sofa/build/lib/python3/site-packages`
+		- example: `export PYTHONPATH=/path/to/sofa/build/lib/python3/site-packages`
  
 ## Testing
 - For testing Sofa enviroment with SoftRobots plugin:
