@@ -11,7 +11,7 @@ This repository contains the SOFA soft-robot tasks, Domain Randomization (DR) to
 
 Related repositories:
 - [rf-dropo](https://github.com/andreaprotopapa/rf-dropo): the RF-DROPO algorithm, as a standalone Python package used by this repository.
-- [genesis-worm](https://github.com/andreaprotopapa/genesis-worm): the Worm locomotion task of the IJRR paper (Genesis MPM).
+- [genesis-dr-rl](https://github.com/andreaprotopapa/genesis-dr-rl): the Worm locomotion task of the IJRR paper (Genesis MPM).
 
 ## Abstract (IROS 2023)
 Soft robots are gaining popularity due to their safety and adaptability, and the SOFA Framework plays a crucial role in this field by enhancing soft robot modeling and simulation. However, modeling complexity, often approximated, challenges the efficacy of reinforcement learning (RL) in real-world scenarios due to a significant domain gap between simulations and physical platforms.
